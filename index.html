@@ -438,7 +438,19 @@ function onValues(input){
 }
 function onHistory(input){
  const incoming=Array.isArray(input)?input:Array.isArray(input?.histories)?input.histories:[];
- histories=incoming.filter(series=>HISTORY_IDS.has(String(series?.id??"")));
+ const validHistories = incoming.filter(series =>
+    HISTORY_IDS.has(String(series?.id ?? "")) &&
+    Array.isArray(series?.data)
+);
+
+if (!validHistories.length) {
+    console.log("ERA HISTORY: Chưa có dữ liệu thực");
+    return;
+}
+
+histories = validHistories;
+
+console.log("ERA HISTORY VALID:", histories);
  historyValues={};
  for(const series of histories){
   const id=String(series.id);
@@ -476,6 +488,24 @@ console.table(debugData.map(h => {
         last_value: last?.y
     };
 }));
+const energyHistory = histories.find(
+    h => String(h.id) === "201240"
+);
+
+console.log(
+    "ENERGY HISTORY COUNT:",
+    energyHistory?.data?.length ?? 0
+);
+
+console.log(
+    "ENERGY FIRST:",
+    JSON.stringify(energyHistory?.data?.[0])
+);
+
+console.log(
+    "ENERGY LAST:",
+    JSON.stringify(energyHistory?.data?.at(-1))
+);
 }
 $("refreshHistory").addEventListener("click",()=>requestHistory(true));
 $("copyDebug").addEventListener("click",async()=>{const content=JSON.stringify({configs,historyConfigs,values,realtimeIds:Object.fromEntries(REALTIME_IDS),historyIds:Object.fromEntries(HISTORY_IDS_BY_NAME),configurationErrors,logs},null,2);try{await navigator.clipboard.writeText(content);$("copyDebug").textContent="Đã sao chép"}catch{const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="era-debug.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}});
