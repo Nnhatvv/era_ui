@@ -97,7 +97,7 @@ p{margin:0}.subtitle{margin-top:0;font-size:13px;color:#1c2d61;line-height:1.4}
  <article class="metric"><svg class="symbol"><use href="#thermo"/></svg><div class="field"><div class="label">Nhiệt độ kho</div><div class="value" id="roomTemp">— <span class="unit">°C</span></div></div></article>
  <article class="metric"><svg class="symbol"><use href="#drop"/></svg><div class="field"><div class="label" id="humidityLabel">Độ ẩm</div><div class="value" id="humidityValue">— <span class="unit">%</span></div></div></article>
  <article class="metric power"><svg class="symbol"><use href="#bolt"/></svg><div class="field"><div class="label" id="powerLabel">Công suất</div><div class="value" id="powerValue">— <span class="unit">kW</span></div></div></article>
- <article class="metric energy"><svg class="symbol"><use href="#bolt"/></svg><div class="field"><div class="label" id="energyLabel">Điện năng tiêu thụ tháng</div><div class="value" id="energyValue">— <span class="unit">kWh</span></div></div></article>
+ <article class="metric energy"><svg class="symbol"><use href="#bolt"/></svg><div class="field"><div class="label" id="energyLabel">Điện năng tiêu thụ tháng</div><div class="value" id="energyValue">— <span class="unit">kWh</span></div><div class="metric-note" id="energyNote"></div></div></article>
  <article class="metric"><svg class="symbol"><use href="#door"/></svg><div class="field"><div class="label">Đóng/mở cửa hôm nay</div><div class="value" id="doorCount">--</div><div class="metric-note" id="doorNote"></div></div></article>
  <article class="metric carbon"><svg class="symbol"><use href="#leaf"/></svg><div class="field"><div class="label">Phát thải CO₂ tháng</div><div class="value" id="carbonValue">--</div><div class="metric-note">0,6187 kg CO₂/kWh</div></div></article>
 </section>
@@ -233,15 +233,30 @@ function pointsFor(key){
  const live=item(key),n=number(live.raw);if(Number.isFinite(live.t)&&n!==null)map.set(live.t,n);
  return [...map].map(([x,y])=>({x,y})).sort((a,b)=>a.x-b.x);
 }
+let energyReason = '', energyEstimated = false;
+const MONTH_BOUNDARY_TOLERANCE = 60 * 60000;
 function monthlyEnergy(start,end){
- if(!HISTORY_IDS_BY_NAME.has('energy_kwh'))return null;
+ energyEstimated=false;
+ const fail=reason=>{energyReason=reason;return null};
+ if(!HISTORY_IDS_BY_NAME.has('energy_kwh'))return fail('Chưa cấu hình energy_kwhh');
  const p=pointsFor('energy_kwh').filter(p=>p.y>=0&&p.x<=end);
  const before=p.filter(p=>p.x<=start).at(-1), after=p.filter(p=>p.x>start);
- if(!before||start-before.x>STALE||!after.length)return null;
+ if(!before||!after.length)return fail('Thiếu dữ liệu quanh đầu tháng');
+ if(start-before.x>MONTH_BOUNDARY_TOLERANCE)return fail('Mốc trước đầu tháng cách quá 60 phút');
  let base=before.y;
- if(before.x<start){const first=after[0];if(first.x-start>STALE||first.y<before.y)return null;base+=(first.y-before.y)*(start-before.x)/(first.x-before.x);}
+ if(before.x<start){
+  const first=after[0];
+  if(first.x-start>MONTH_BOUNDARY_TOLERANCE)return fail('Mốc sau đầu tháng cách quá 60 phút');
+  if(first.y<before.y)return fail('Chỉ số giảm quanh đầu tháng');
+  base+=(first.y-before.y)*(start-before.x)/(first.x-before.x);
+  energyEstimated=first.y!==before.y;
+ }
  let prev=base,total=0;
- for(const q of after){if(q.y<prev)return null;total+=q.y-prev;prev=q.y;}
+ for(const q of after){
+  if(q.y<prev-1e-8)return fail('Chỉ số giảm/reset tại '+timeText(q.x));
+  total+=Math.max(0,q.y-prev);prev=q.y;
+ }
+ energyReason=(energyEstimated?'Ước tính mốc đầu tháng · ':'')+'Đến '+timeText(after.at(-1).x);
  return total;
 }
 function dailyDoor(start,end){
@@ -262,7 +277,7 @@ function renderMetrics(){
  metricValue('carbonValue',energy===null?null:energy*CO2_FACTOR,'kg CO₂',1);
  metricValue('doorCount',door,'lần',0);
  $('doorNote').textContent=door===null?'Thiếu lịch sử/trạng thái đầu ngày':'Đếm lần mở cửa (0 → 1)';
- $('energyValue').title=energy===null?'Thiếu mốc đầu tháng hoặc công tơ giảm/reset':'Từ đầu tháng, mốc đầu tháng nội suy nếu cần';
+ $('energyValue').title=energyReason; $('energyNote').textContent=energyReason; if(energyEstimated&&energy!==null){$('energyValue').prepend('≈ ');$('carbonValue').prepend('≈ ');}
 }
 function renderTime(){
  const stamps=DEFS.map(s=>item(s.key)).filter(o=>o.valid&&o.raw!=null&&Number.isFinite(o.t)).map(o=>o.t);
@@ -440,7 +455,7 @@ function onHistory(input){
  const incoming=Array.isArray(input)?input:Array.isArray(input?.histories)?input.histories:[];
  const validHistories = incoming.filter(series =>
     HISTORY_IDS.has(String(series?.id ?? "")) &&
-    Array.isArray(series?.data)
+    Array.isArray(series?.data) && series.data.length > 0
 );
 
 if (!validHistories.length) {
@@ -448,7 +463,9 @@ if (!validHistories.length) {
     return;
 }
 
-histories = validHistories;
+const byId = new Map(histories.map(h=>[String(h.id),h]));
+for(const h of validHistories) byId.set(String(h.id),h);
+histories = [...byId.values()];
 
 console.log("ERA HISTORY VALID:", histories);
  historyValues={};
@@ -488,8 +505,11 @@ console.table(debugData.map(h => {
         last_value: last?.y
     };
 }));
+const ep = pointsFor('energy_kwh');
+const eb = periodBounds().month;
+console.log('ENERGY MONTH DEBUG', JSON.stringify({before:ep.filter(p=>p.x<=eb).at(-1),after:ep.find(p=>p.x>eb),latest:ep.at(-1),result:monthlyEnergy(eb,Date.now()),reason:energyReason}));
 const energyHistory = histories.find(
-    h => String(h.id) === "201240"
+    h => String(h.id) === HISTORY_IDS_BY_NAME.get("energy_kwh")
 );
 
 console.log(
@@ -510,6 +530,7 @@ console.log(
 $("refreshHistory").addEventListener("click",()=>requestHistory(true));
 $("copyDebug").addEventListener("click",async()=>{const content=JSON.stringify({configs,historyConfigs,values,realtimeIds:Object.fromEntries(REALTIME_IDS),historyIds:Object.fromEntries(HISTORY_IDS_BY_NAME),configurationErrors,logs},null,2);try{await navigator.clipboard.writeText(content);$("copyDebug").textContent="Đã sao chép"}catch{const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="era-debug.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}});
 window.addEventListener("resize",()=>{fitEnergyValue();drawChart();scheduleMobileHeight()});
+console.log("VOX DASHBOARD v4.1");
 render();drawChart();
 if(typeof EraWidget==="function"){
 // Hứng trực tiếp postMessage từ E-Ra phòng trường hợp era-widget@1.1.3 crash ở triggerCallbacks
