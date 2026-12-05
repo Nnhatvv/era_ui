@@ -97,8 +97,8 @@ p{margin:0}.subtitle{margin-top:0;font-size:13px;color:#1c2d61;line-height:1.4}
  <article class="metric"><svg class="symbol"><use href="#thermo"/></svg><div class="field"><div class="label">Nhiệt độ kho</div><div class="value" id="roomTemp">— <span class="unit">°C</span></div></div></article>
  <article class="metric"><svg class="symbol"><use href="#drop"/></svg><div class="field"><div class="label" id="humidityLabel">Độ ẩm</div><div class="value" id="humidityValue">— <span class="unit">%</span></div></div></article>
  <article class="metric power"><svg class="symbol"><use href="#bolt"/></svg><div class="field"><div class="label" id="powerLabel">Công suất</div><div class="value" id="powerValue">— <span class="unit">kW</span></div></div></article>
- <article class="metric energy"><svg class="symbol"><use href="#bolt"/></svg><div class="field"><div class="label" id="energyLabel">Điện năng tiêu thụ tháng</div><div class="value" id="energyValue">— <span class="unit">kWh</span></div><div class="metric-note" id="energyNote"></div></div></article>
- <article class="metric"><svg class="symbol"><use href="#door"/></svg><div class="field"><div class="label">Đóng/mở cửa hôm nay</div><div class="value" id="doorCount">--</div><div class="metric-note" id="doorNote"></div></div></article>
+ <article class="metric energy"><svg class="symbol"><use href="#bolt"/></svg><div class="field"><div class="label" id="energyLabel">Điện năng tiêu thụ tháng</div><div class="value" id="energyValue">— <span class="unit">kWh</span></div></div></article>
+ <article class="metric"><svg class="symbol"><use href="#door"/></svg><div class="field"><div class="label">Đóng/mở cửa hôm nay</div><div class="value" id="doorCount">--</div></div></article>
  <article class="metric carbon"><svg class="symbol"><use href="#leaf"/></svg><div class="field"><div class="label">Phát thải CO₂ tháng</div><div class="value" id="carbonValue">--</div><div class="metric-note">0,6187 kg CO₂/kWh</div></div></article>
 </section>
 <div class="main-grid">
@@ -279,8 +279,8 @@ function renderMetrics(){
  metricValue('energyValue',energy,'kWh',2);fitEnergyValue();
  metricValue('carbonValue',energy===null?null:energy*CO2_FACTOR,'kg CO₂',1);
  metricValue('doorCount',door,'lần',0);
- $('doorNote').textContent=door===null?'Thiếu lịch sử/trạng thái đầu ngày':'Đếm lần mở cửa (0 → 1)';
- $('energyValue').title=energyReason; $('energyNote').textContent=energyReason; if(energyEstimated&&energy!==null){$('energyValue').prepend('≈ ');$('carbonValue').prepend('≈ ');}
+
+ if(energyEstimated&&energy!==null){$('energyValue').prepend('≈ ');$('carbonValue').prepend('≈ ');}
 }
 function renderTime(){
  const stamps=DEFS.map(s=>item(s.key)).filter(o=>o.valid&&o.raw!=null&&Number.isFinite(o.t)).map(o=>o.t);
@@ -510,6 +510,7 @@ console.table(debugData.map(h => {
 }));
 const ep = pointsFor('energy_kwh');
 const eb = periodBounds().month;
+console.log('DOOR DAY DEBUG', JSON.stringify({count:dailyDoor(periodBounds().day,Date.now()),method:'Đếm lần mở cửa (0 → 1)'}));
 console.log('ENERGY MONTH DEBUG', JSON.stringify({before:ep.filter(p=>p.x<=eb).at(-1),after:ep.find(p=>p.x>eb),latest:ep.at(-1),result:monthlyEnergy(eb,Date.now()),reason:energyReason}));
 const energyHistory = histories.find(
     h => String(h.id) === HISTORY_IDS_BY_NAME.get("energy_kwh")
@@ -533,7 +534,7 @@ console.log(
 $("refreshHistory").addEventListener("click",()=>requestHistory(true));
 $("copyDebug").addEventListener("click",async()=>{const content=JSON.stringify({configs,historyConfigs,values,realtimeIds:Object.fromEntries(REALTIME_IDS),historyIds:Object.fromEntries(HISTORY_IDS_BY_NAME),configurationErrors,logs},null,2);try{await navigator.clipboard.writeText(content);$("copyDebug").textContent="Đã sao chép"}catch{const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="era-debug.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}});
 window.addEventListener("resize",()=>{fitEnergyValue();drawChart();scheduleMobileHeight()});
-console.log("VOX DASHBOARD v4.2");
+console.log("VOX DASHBOARD v4.3");
 render();drawChart();
 if(typeof EraWidget==="function"){
 // Hứng trực tiếp postMessage từ E-Ra phòng trường hợp era-widget@1.1.3 crash ở triggerCallbacks
