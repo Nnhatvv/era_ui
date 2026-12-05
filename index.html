@@ -370,24 +370,13 @@ function requestHistory(force = false) {
   const anchor = Number.isFinite(recent) ? Math.min(recent, nowMs) : nowMs;
   lastHistoryFetchAt = nowMs;
   requestedAnchor = anchor;
-const bounds = periodBounds(nowMs);
-
-requestedWindow = {
-    start: Math.min(
-        anchor - DAY,
-        bounds.month - DAY
-    ),
+  const bounds=periodBounds(nowMs);
+  requestedWindow = {
+    start: Math.min(anchor - DAY, bounds.month - DAY),
     end: nowMs
-};
-
-requestedAnchor = anchor;
-
-console.log("HISTORY START:",
-    new Date(requestedWindow.start));
-
-console.log("HISTORY END:",
-    new Date(requestedWindow.end));
-    
+  };
+  console.log("HISTORY START:", new Date(requestedWindow.start));
+  console.log("HISTORY END:", new Date(requestedWindow.end));
   historyRequestCount++;
 
   const empty = $("historyEmpty");
@@ -432,7 +421,7 @@ function onConfiguration(input){
  if(configurationErrors.length)log("CONFIGURATION_ERRORS",configurationErrors);
  log("CONFIGURATION",{changed,realtime:configs,history:historyConfigs});
  render();drawChart();scheduleMobileHeight();
- if(chartHistoryConfigured()){
+ if(HISTORY_IDS.size > 0){
   const epoch=configurationEpoch;
   setTimeout(()=>{if(epoch===configurationEpoch)requestHistory()},350);
  }
@@ -471,12 +460,22 @@ const debugData = Array.isArray(input)
     ? input
     : input?.histories ?? [];
 
-console.table(debugData.map(h => ({
-    id: h.id,
-    count: h.data?.length,
-    first: JSON.stringify(h.data?.[0]),
-    last: JSON.stringify(h.data?.at(-1))
-})));
+console.table(debugData.map(h => {
+    const points = (Array.isArray(h.data) ? h.data : [])
+        .map(p => ({t: parseHistoryTime(p.x), y: p.y}))
+        .filter(p => Number.isFinite(p.t))
+        .sort((a,b) => a.t-b.t);
+    const first = points[0], last = points.at(-1);
+    return {
+        name: historyConfigs.find(c => String(c.id) === String(h.id))?.name ?? "Unknown",
+        id: h.id,
+        count: h.data?.length ?? 0,
+        first_time: first ? timeText(first.t) : "--",
+        first_value: first?.y,
+        last_time: last ? timeText(last.t) : "--",
+        last_value: last?.y
+    };
+}));
 }
 $("refreshHistory").addEventListener("click",()=>requestHistory(true));
 $("copyDebug").addEventListener("click",async()=>{const content=JSON.stringify({configs,historyConfigs,values,realtimeIds:Object.fromEntries(REALTIME_IDS),historyIds:Object.fromEntries(HISTORY_IDS_BY_NAME),configurationErrors,logs},null,2);try{await navigator.clipboard.writeText(content);$("copyDebug").textContent="Đã sao chép"}catch{const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="era-debug.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}});
