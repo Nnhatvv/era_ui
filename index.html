@@ -233,13 +233,33 @@ function pointsFor(key){
  const live=item(key),n=number(live.raw);if(Number.isFinite(live.t)&&n!==null)map.set(live.t,n);
  return [...map].map(([x,y])=>({x,y})).sort((a,b)=>a.x-b.x);
 }
-let energyReason = '', energyEstimated = false;
+let energyReason = '', energyEstimated = false, energyDrops = [];
 const MONTH_BOUNDARY_TOLERANCE = 60 * 60000;
 function monthlyEnergy(start,end){
  energyEstimated=false;
+ energyDrops=[];
  const fail=reason=>{energyReason=reason;return null};
  if(!HISTORY_IDS_BY_NAME.has('energy_kwh'))return fail('Chưa cấu hình energy_kwhh');
- const p=pointsFor('energy_kwh').filter(p=>p.y>=0&&p.x<=end);
+ const raw=pointsFor('energy_kwh').filter(p=>p.y>=0&&p.x<=end);
+ const p=[];
+ // Only discard short downward excursions bracketed by recovery.
+ // A sustained drop is ambiguous: reset, replacement, or bad readings.
+ for(let i=0;i<raw.length;i++){
+  const q=raw[i], prev=p.at(-1);
+  if(!prev||q.y>=prev.y-1e-8){p.push(q);continue;}
+  let j=i+1;
+  while(j<raw.length&&raw[j].y<prev.y-1e-8&&j-i<=3&&raw[j].x-q.x<=300000)j++;
+  const recovery=raw[j];
+  const transient=!!recovery&&j-i<=3&&recovery.x-q.x<=300000&&recovery.y>=prev.y-1e-8;
+  const relevant=(recovery?.x??q.x)>=start;
+  if(relevant)energyDrops.push({type:transient?'short_recovery':'unresolved_drop',before:prev,firstLow:q,recovery:recovery??null,discarded:transient?j-i:0,context:raw.slice(Math.max(0,i-10),i+11)});
+  if(transient){i=j-1;continue;}
+  // Small decreases within half the observed 0.1 kWh resolution:
+  // hold the previous high-water mark, rather than count its recovery twice.
+  if(prev.y-q.y<=0.05){if(relevant)energyDrops.at(-1).type='small_decrease';continue;}
+  if(q.x>=start)return fail('Chỉ số giảm/reset chưa xác minh tại '+timeText(q.x));
+  p.push(q);
+ }
  const before=p.filter(p=>p.x<=start).at(-1), after=p.filter(p=>p.x>start);
  if(!after.length)return fail('Chưa đủ dữ liệu trong tháng');
  let base, baselineNote='';
@@ -267,6 +287,10 @@ function monthlyEnergy(start,end){
  for(const q of after){
   if(q.y<prev-1e-8)return fail('Chỉ số giảm/reset tại '+timeText(q.x));
   total+=Math.max(0,q.y-prev);prev=q.y;
+ }
+ if(energyDrops.some(d=>d.type==='short_recovery'||d.type==='small_decrease')){
+  energyEstimated=true;
+  baselineNote+='Đã lọc điểm giảm nghi bất thường · ';
  }
  energyReason=baselineNote+'Đến '+timeText(after.at(-1).x);
  return total;
@@ -520,7 +544,7 @@ console.table(debugData.map(h => {
 const ep = pointsFor('energy_kwh');
 const eb = periodBounds().month;
 console.log('DOOR DAY DEBUG', JSON.stringify({count:dailyDoor(periodBounds().day,Date.now()),method:'Đếm lần mở cửa (0 → 1)'}));
-console.log('ENERGY MONTH DEBUG', JSON.stringify({before:ep.filter(p=>p.x<=eb).at(-1),after:ep.find(p=>p.x>eb),latest:ep.at(-1),result:monthlyEnergy(eb,Date.now()),reason:energyReason}));
+console.log('ENERGY MONTH DEBUG', JSON.stringify({before:ep.filter(p=>p.x<=eb).at(-1),after:ep.find(p=>p.x>eb),latest:ep.at(-1),result:monthlyEnergy(eb,Date.now()),reason:energyReason,estimated:energyEstimated,dropCount:energyDrops.length,drops:energyDrops.slice(0,10)}));
 const energyHistory = histories.find(
     h => String(h.id) === HISTORY_IDS_BY_NAME.get("energy_kwh")
 );
@@ -543,7 +567,7 @@ console.log(
 $("refreshHistory").addEventListener("click",()=>requestHistory(true));
 $("copyDebug").addEventListener("click",async()=>{const content=JSON.stringify({configs,historyConfigs,values,realtimeIds:Object.fromEntries(REALTIME_IDS),historyIds:Object.fromEntries(HISTORY_IDS_BY_NAME),configurationErrors,logs},null,2);try{await navigator.clipboard.writeText(content);$("copyDebug").textContent="Đã sao chép"}catch{const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="era-debug.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}});
 window.addEventListener("resize",()=>{fitEnergyValue();drawChart();scheduleMobileHeight()});
-console.log("VOX DASHBOARD v4.4");
+console.log("VOX DASHBOARD v4.5");
 render();drawChart();
 if(typeof EraWidget==="function"){
 // Hứng trực tiếp postMessage từ E-Ra phòng trường hợp era-widget@1.1.3 crash ở triggerCallbacks
