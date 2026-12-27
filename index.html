@@ -48,7 +48,7 @@
  <text id="gaugeValue" class="gauge-value" x="105" y="77" text-anchor="middle">--</text><text class="gauge-unit" x="105" y="94" text-anchor="middle">°C</text>
  <text class="gauge-tick" x="42" y="132" text-anchor="middle">−50</text><text class="gauge-tick" x="168" y="132" text-anchor="middle">50</text></svg></div></article>
  <article class="metric energy"><div class="label">Điện năng tiêu thụ tháng này</div><div class="field"><div class="value" id="energyValue">--</div></div></article>
- <article class="metric carbon"><div class="label">Phát thải CO₂ tháng</div><div class="field"><div class="value" id="carbonValue">--</div><div class="metric-note">0,6187 kg CO₂/kWh</div></div></article>
+ <article class="metric carbon"><div class="label">Phát thải CO₂ tháng này</div><div class="field"><div class="value" id="carbonValue">--</div><div class="metric-note">0,6187 kg CO₂/kWh</div></div></article>
  <article class="metric"><div class="label">Số lần đóng/mở cửa hôm nay</div><div class="field"><div class="value" id="doorCount">--</div></div></article>
 </section>
 <div class="main-grid">
@@ -88,7 +88,7 @@
 "use strict";
 /* Tên Datastream là khóa kỹ thuật; E-Ra cấp ID theo từng widget/thiết bị. */
 const DEFS=[
- {key:"temp1",fallback:"Nhiệt độ 1",unit:"°C"},
+ {key:"temp1",fallback:"Nhiệt độ kho",unit:"°C"},
  {key:"temp2",fallback:"Nhiệt độ 2",unit:"°C"},
  {key:"temp3",fallback:"Nhiệt độ 3",unit:"°C"},
  {key:"temp4",fallback:"Nhiệt độ 4",unit:"°C"},
